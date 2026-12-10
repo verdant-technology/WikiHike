@@ -42,3 +42,7 @@ Settled choices not fixed by `SPEC.md`, newest last. Each says what and why.
 
 - **Fake tone engine** (`testengine/`, package `app.margin.testengine`). A test-only TTS engine that renders one tone per word, quickly enough for a software-emulated device. Voice `tone-exact` fires `onRangeStart`; `tone-estimated` does not, so both timing modes are exercised. The instrumented test `ReadAloudPipelineTest` needs it installed. It never ships inside Margin.
 - **Emulator verification uses the release build.** This container has no KVM; the debug build of Compose is too slow under software emulation and trips ANRs that do not reflect the phone.
+
+## Word timing drift
+
+- **Estimated timing stays simple** (user decision). No silence-snapping or audio alignment. Drift within a sentence is accepted; it resets at each sentence boundary.
