@@ -154,6 +154,8 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
     fun onVoiceSettingsChanged() {
         engineSig = null
         if (items.isEmpty()) return
+        // Audio is cached by engine, voice and rate, so clearing the item only forces a lookup.
+        items.forEach { it.rendered = null; it.failed = false }
         jumpToIndex(cur)
     }
 

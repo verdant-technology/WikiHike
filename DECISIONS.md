@@ -37,3 +37,8 @@ Settled choices not fixed by `SPEC.md`, newest last. Each says what and why.
 - Render-ahead window: current sentence plus two.
 - Audio cache: `cacheDir/tts`, keyed by engine, voice, rate, pause and text; trimmed to 300 MB and 7 days.
 - Estimated timing uses measured leading and trailing silence, not just raw duration.
+
+## Testing
+
+- **Fake tone engine** (`testengine/`, package `app.margin.testengine`). A test-only TTS engine that renders one tone per word, quickly enough for a software-emulated device. Voice `tone-exact` fires `onRangeStart`; `tone-estimated` does not, so both timing modes are exercised. The instrumented test `ReadAloudPipelineTest` needs it installed. It never ships inside Margin.
+- **Emulator verification uses the release build.** This container has no KVM; the debug build of Compose is too slow under software emulation and trips ANRs that do not reflect the phone.

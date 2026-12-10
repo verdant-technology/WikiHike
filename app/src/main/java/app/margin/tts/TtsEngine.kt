@@ -36,7 +36,7 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         @Volatile var audioFormat: Int? = null
         @Volatile var channels: Int? = null
         @Volatile var firstAudio: Long? = null
-        val done = CompletableDeferred<Int?>() // null = success, else error code
+        val done = CompletableDeferred<Int>() // OK = success, else error code
     }
 
     private var tts: TextToSpeech? = null
@@ -89,9 +89,10 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         file.parentFile?.mkdirs()
         val rc = withContext(Dispatchers.IO) { t.synthesizeToFile(text, Bundle(), file, id) }
         if (rc != TextToSpeech.SUCCESS) { pending.remove(id); return Result(false, rc, emptyList(), null, null, null, 0, null) }
-        val err = withTimeoutOrNull(timeoutMs) { p.done.await() } ?: -100
+        val code = withTimeoutOrNull(timeoutMs) { p.done.await() } ?: TIMEOUT
         pending.remove(id)
         val elapsed = SystemClock.elapsedRealtime() - p.started
+        val err = code.takeIf { it != OK }
         return Result(err == null, err, p.ranges.toList(), p.sampleRate, p.audioFormat, p.channels, elapsed, p.firstAudio?.minus(p.started))
     }
 
@@ -102,8 +103,9 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         val p = Pending(SystemClock.elapsedRealtime())
         pending[id] = p
         withContext(Dispatchers.IO) { t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) }
-        val err = withTimeoutOrNull(120_000) { p.done.await() } ?: -100
+        val code = withTimeoutOrNull(120_000) { p.done.await() } ?: TIMEOUT
         pending.remove(id)
+        val err = code.takeIf { it != OK }
         return Result(err == null, err, p.ranges.toList(), p.sampleRate, p.audioFormat, p.channels,
             SystemClock.elapsedRealtime() - p.started, p.firstAudio?.minus(p.started))
     }
@@ -120,7 +122,7 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
 
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String) {}
-        override fun onDone(utteranceId: String) { pending[utteranceId]?.done?.complete(null) }
+        override fun onDone(utteranceId: String) { pending[utteranceId]?.done?.complete(OK) }
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String) { pending[utteranceId]?.done?.complete(TextToSpeech.ERROR) }
         override fun onError(utteranceId: String, errorCode: Int) { pending[utteranceId]?.done?.complete(errorCode) }
@@ -134,5 +136,11 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) {
             pending[utteranceId]?.ranges?.add(WordTiming.Companion.Range(start, end, frame))
         }
+    }
+
+    companion object {
+        const val OK = 0
+        /** No onDone/onError within the timeout. */
+        const val TIMEOUT = -100
     }
 }
