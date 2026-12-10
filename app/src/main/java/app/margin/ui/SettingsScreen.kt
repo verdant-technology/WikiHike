@@ -56,7 +56,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onDiagnostics: () -> U
     val enginePkg by s.ttsEngine.collectAsState()
     val voice by s.ttsVoice.collectAsState()
     val rate by s.ttsRate.collectAsState()
-    val engines = remember { installedEngines(ctx) }
+    val engines by produceState(emptyList<app.margin.tts.EngineEntry>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { installedEngines(ctx) }
+    }
 
     // A short-lived engine instance, only to list voices.
     var probe by remember { mutableStateOf<TtsEngine?>(null) }

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Margin"
-include(":core", ":app")
+include(":core", ":app", ":testengine")

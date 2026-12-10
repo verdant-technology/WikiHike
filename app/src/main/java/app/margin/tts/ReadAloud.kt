@@ -265,6 +265,7 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
         val out = File(cacheDir, "$key.wav")
         val tmp = File(cacheDir, "$key.tmp.wav")
         val res = eng.synthesize(item.text, tmp)
+        Log.i(TAG, "render ok=${res.ok} err=${res.error} ranges=${res.ranges.size} rate=${res.sampleRate} ${res.elapsedMs}ms \"${item.text.take(40)}\"")
         if (!res.ok) { tmp.delete(); return null }
         val rendered = withContext(Dispatchers.IO) {
             val info = WavInfo.read(tmp) ?: return@withContext null

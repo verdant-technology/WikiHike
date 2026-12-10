@@ -7,6 +7,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import margin.core.speech.WordTiming
 import java.io.File
@@ -56,22 +58,27 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         return true
     }
 
-    val defaultEnginePackage: String? get() = tts?.defaultEngine
+    val defaultEnginePackage: String? get() = runCatching { tts?.defaultEngine }.getOrNull()
     val engines: List<TextToSpeech.EngineInfo> get() = tts?.engines.orEmpty()
     val maxInputLength: Int get() = TextToSpeech.getMaxSpeechInputLength()
 
-    fun voices(): List<Voice> = runCatching { tts?.voices?.toList() }.getOrNull().orEmpty()
-        .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.toLanguageTag() }, { it.name }))
+    // Everything below that talks to the engine is a blocking binder call: keep it off the main thread.
 
-    fun currentVoice(): Voice? = runCatching { tts?.voice }.getOrNull()
-
-    fun setVoice(name: String?) {
-        val t = tts ?: return
-        if (name == null) return
-        voices().firstOrNull { it.name == name }?.let { t.voice = it }
+    suspend fun voices(): List<Voice> = withContext(Dispatchers.IO) {
+        runCatching { tts?.voices?.toList() }.getOrNull().orEmpty()
+            .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.toLanguageTag() }, { it.name }))
     }
 
-    fun setRate(rate: Float) { tts?.setSpeechRate(rate) }
+    suspend fun currentVoice(): Voice? = withContext(Dispatchers.IO) { runCatching { tts?.voice }.getOrNull() }
+
+    suspend fun setVoice(name: String?) {
+        val t = tts ?: return
+        if (name == null) return
+        val v = voices().firstOrNull { it.name == name } ?: return
+        withContext(Dispatchers.IO) { t.voice = v }
+    }
+
+    suspend fun setRate(rate: Float) { val t = tts ?: return; withContext(Dispatchers.IO) { t.setSpeechRate(rate) } }
 
     /** Renders [text] into [file] (WAV). Engines run requests one at a time. */
     suspend fun synthesize(text: String, file: File, timeoutMs: Long = 120_000): Result {
@@ -80,7 +87,7 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         val p = Pending(SystemClock.elapsedRealtime())
         pending[id] = p
         file.parentFile?.mkdirs()
-        val rc = t.synthesizeToFile(text, Bundle(), file, id)
+        val rc = withContext(Dispatchers.IO) { t.synthesizeToFile(text, Bundle(), file, id) }
         if (rc != TextToSpeech.SUCCESS) { pending.remove(id); return Result(false, rc, emptyList(), null, null, null, 0, null) }
         val err = withTimeoutOrNull(timeoutMs) { p.done.await() } ?: -100
         pending.remove(id)
@@ -94,7 +101,7 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
         val id = "d${ids.incrementAndGet()}"
         val p = Pending(SystemClock.elapsedRealtime())
         pending[id] = p
-        t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+        withContext(Dispatchers.IO) { t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) }
         val err = withTimeoutOrNull(120_000) { p.done.await() } ?: -100
         pending.remove(id)
         return Result(err == null, err, p.ranges.toList(), p.sampleRate, p.audioFormat, p.channels,
@@ -106,8 +113,9 @@ class TtsEngine(private val context: Context, val enginePackage: String?) {
     fun shutdown() {
         pending.values.forEach { it.done.complete(-101) }
         pending.clear()
-        tts?.shutdown()
+        val t = tts ?: return
         tts = null
+        Thread { runCatching { t.shutdown() } }.start()
     }
 
     private val listener = object : UtteranceProgressListener() {
