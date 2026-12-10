@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- A page with a margin rule and a sound wave. -->
+    <path android:fillColor="@color/icon_fg"
+        android:pathData="M34,28h40a4,4 0,0 1,4 4v44a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-44a4,4 0,0 1,4 -4z"/>
+    <path android:fillColor="#FFC0503A" android:pathData="M42,30h2v48h-2z"/>
+    <path android:fillColor="@color/icon_bg"
+        android:pathData="M50,50h3v8h-3zM56,45h3v18h-3zM62,48h3v12h-3zM68,52h3v4h-3z"/>
+</vector>
