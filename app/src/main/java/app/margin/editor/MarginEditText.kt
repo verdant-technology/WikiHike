@@ -13,6 +13,9 @@ import android.text.style.BackgroundColorSpan
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.ViewConfiguration
+import android.widget.Scroller
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import margin.core.text.EditHistory
@@ -42,6 +45,13 @@ class MarginEditText(context: Context) : EditText(context) {
     private var pendingStart = 0
     private var pendingRemoved = ""
     private var touching = false
+
+    // TextView scrolls on drag but has no fling. These add momentum.
+    private val scroller = Scroller(context)
+    private var velocity: VelocityTracker? = null
+    private val viewConfig = ViewConfiguration.get(context)
+    private var gestureStartY = 0
+    private var stoppedFling = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val styler = MarkdownStyler(context)
@@ -90,6 +100,8 @@ class MarginEditText(context: Context) : EditText(context) {
         isVerticalScrollBarEnabled = true
         setLineSpacing(0f, 1.25f)
         addTextChangedListener(watcher)
+        // TextView.computeScroll drives this scroller; it also makes cursor-follow scrolls smooth.
+        setScroller(scroller)
     }
 
     /** Replace the whole buffer (open or reload a note). Not recorded and not reported as an edit. */
@@ -149,17 +161,56 @@ class MarginEditText(context: Context) : EditText(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> touching = true
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
+            MotionEvent.ACTION_DOWN -> {
+                touching = true
+                gestureStartY = scrollY
+                // A touch during a fling only stops it; it should not also move the cursor.
+                stoppedFling = !scroller.isFinished
+                scroller.forceFinished(true)
+                velocity?.recycle()
+                velocity = VelocityTracker.obtain()
+            }
         }
+        velocity?.addMovement(event)
+
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            touching = false
+            // Long-press drag-select can auto-scroll; leave that gesture to TextView.
+            val scrolled = scrollY != gestureStartY && !hasSelection()
+            if (scrolled) fling()
+            velocity?.recycle(); velocity = null
+            if (scrolled || stoppedFling) {
+                // The gesture was a scroll or a fling stop: no tap, no cursor move.
+                withCancel(event) { gestures.onTouchEvent(it); super.onTouchEvent(it) }
+                return true
+            }
+        } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            touching = false
+            velocity?.recycle(); velocity = null
+        }
+
         val consumed = gestures.onTouchEvent(event)
         if (consumed && event.actionMasked == MotionEvent.ACTION_UP) {
-            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
-            super.onTouchEvent(cancel)
-            cancel.recycle()
+            withCancel(event) { super.onTouchEvent(it) }
             return true
         }
         return super.onTouchEvent(event)
+    }
+
+    private inline fun withCancel(e: MotionEvent, block: (MotionEvent) -> Unit) {
+        val c = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+        try { block(c) } finally { c.recycle() }
+    }
+
+    private fun fling() {
+        val vt = velocity ?: return
+        vt.computeCurrentVelocity(1000, viewConfig.scaledMaximumFlingVelocity.toFloat())
+        val vy = -vt.yVelocity.toInt()
+        if (kotlin.math.abs(vy) < viewConfig.scaledMinimumFlingVelocity) return
+        val l = layout ?: return
+        val maxY = (l.height + totalPaddingTop + totalPaddingBottom - height).coerceAtLeast(0)
+        scroller.fling(0, scrollY, 0, vy, 0, 0, 0, maxY)
+        postInvalidateOnAnimation()
     }
 
     override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
@@ -176,6 +227,7 @@ class MarginEditText(context: Context) : EditText(context) {
         val viewTop = scrollY
         val viewBottom = scrollY + height - totalPaddingTop - totalPaddingBottom
         if (top < viewTop || bottom > viewBottom - height / 5) {
+            scroller.forceFinished(true)
             val target = (top - height / 3).coerceAtLeast(0)
             val max = (l.height - (height - totalPaddingTop - totalPaddingBottom)).coerceAtLeast(0)
             scrollTo(0, target.coerceAtMost(max))
