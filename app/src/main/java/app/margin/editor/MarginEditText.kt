@@ -121,7 +121,13 @@ class MarginEditText(context: Context) : EditText(context) {
         onHistoryChanged?.invoke()
     }
 
+    private var fontKey: Pair<String?, Float>? = null
+
+    /** Only touches the view when the font actually changes: a change forces a relayout, and
+     *  after a relayout TextView scrolls the cursor back into view. */
     fun setFont(kind: String?, sizeSp: Float) {
+        if (fontKey == kind to sizeSp) return
+        fontKey = kind to sizeSp
         typeface = when (kind) { "mono" -> Typeface.MONOSPACE; "sans" -> Typeface.SANS_SERIF; else -> Typeface.SERIF }
         textSize = sizeSp
     }

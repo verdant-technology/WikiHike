@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -107,13 +108,16 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
     LaunchedEffect(raError) { raError?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() } }
 
     // Highlight and follow-scroll.
-    val highlight by ra.highlight.collectAsState()
-    LaunchedEffect(highlight, editorView, note) {
+    // The highlight changes many times a second. Push it straight into the editor instead of
+    // reading it as Compose state, so the screen does not recompose on every word.
+    val followNow by rememberUpdatedState(following)
+    LaunchedEffect(editorView, note?.rel) {
         val ed = editorView ?: return@LaunchedEffect
-        val h = highlight
-        if (h == null || h.key != note?.rel) { ed.setReadingHighlight(null, null); return@LaunchedEffect }
-        ed.setReadingHighlight(h.sentence, h.word)
-        if (following) ed.keepInView(h.word?.first ?: h.sentence.first)
+        ra.highlight.collect { h ->
+            if (h == null || h.key != note?.rel) { ed.setReadingHighlight(null, null); return@collect }
+            ed.setReadingHighlight(h.sentence, h.word)
+            if (followNow) ed.keepInView(h.word?.first ?: h.sentence.first)
+        }
     }
     LaunchedEffect(status) { if (status == ReadAloud.Status.IDLE) following = true }
 
@@ -209,7 +213,7 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
                 )
                 if (readingThis && !following) {
                     AssistChip(
-                        onClick = { following = true; highlight?.let { editorView?.keepInView(it.sentence.first) } },
+                        onClick = { following = true; ra.highlight.value?.let { editorView?.keepInView(it.sentence.first) } },
                         label = { Text("Follow") },
                         leadingIcon = { Icon(Icons.Filled.MyLocation, null) },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
