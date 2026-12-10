@@ -50,3 +50,11 @@ Settled choices not fixed by `SPEC.md`, newest last. Each says what and why.
 ## Playback position is moved with buttons, not taps (user decision)
 
 Tapping text while reading used to jump playback to the tapped sentence. That fought with editing, so taps now only place the cursor (and open wikilinks). The player bar has two buttons instead: **Play from cursor** jumps playback to the cursor's sentence and plays, and **Move cursor to playhead** puts the cursor on the word being read. The **Follow** chip still scrolls the view back to the playhead without moving the cursor.
+
+## The file drawer does not open by swipe (user decision)
+
+Material's swipe-to-open listens across the whole screen, so vertical scrolls that drifted sideways were captured by the drawer and the editor lost its fling. The drawer opens only from the menu button. While it is open, swipe or a tap outside closes it: Material gates tap-outside on the same flag as swipes, and with the drawer open no gesture reaches the editor.
+
+## Editor fling
+
+TextView scrolls on drag but has no momentum. MarginEditText tracks finger velocity and flings with a Scroller that TextView's own computeScroll drives. A gesture counts as a scroll by finger travel past touch slop, not by whether the text moved. A touch during a fling only stops it.

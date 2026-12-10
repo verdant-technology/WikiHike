@@ -142,6 +142,11 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
 
     ModalNavigationDrawer(
         drawerState = drawer,
+        // No swipe-to-open (user decision): it listens across the whole screen and steals
+        // vertical scrolls that drift sideways. Only the menu button opens the drawer.
+        // Gestures stay on while it is open because Material ties tap-outside-to-close to
+        // the same flag; with the drawer open they cannot reach the editor.
+        gesturesEnabled = drawer.isOpen,
         drawerContent = { ModalDrawerSheet { FileTree(vm, onOpened = { scope.launch { drawer.close() } }) } },
     ) {
         Scaffold(

@@ -50,7 +50,7 @@ class MarginEditText(context: Context) : EditText(context) {
     private val scroller = Scroller(context)
     private var velocity: VelocityTracker? = null
     private val viewConfig = ViewConfiguration.get(context)
-    private var gestureStartY = 0
+    private var downY = 0f
     private var stoppedFling = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -163,7 +163,7 @@ class MarginEditText(context: Context) : EditText(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
-                gestureStartY = scrollY
+                downY = event.y
                 // A touch during a fling only stops it; it should not also move the cursor.
                 stoppedFling = !scroller.isFinished
                 scroller.forceFinished(true)
@@ -175,8 +175,9 @@ class MarginEditText(context: Context) : EditText(context) {
 
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             touching = false
-            // Long-press drag-select can auto-scroll; leave that gesture to TextView.
-            val scrolled = scrollY != gestureStartY && !hasSelection()
+            // Judge by finger travel, not by whether the text moved. Long-press drag-select
+            // can travel too; leave that gesture to TextView.
+            val scrolled = kotlin.math.abs(event.y - downY) > viewConfig.scaledTouchSlop && !hasSelection()
             if (scrolled) fling()
             velocity?.recycle(); velocity = null
             if (scrolled || stoppedFling) {
@@ -201,6 +202,9 @@ class MarginEditText(context: Context) : EditText(context) {
         val c = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
         try { block(c) } finally { c.recycle() }
     }
+
+    /** Where the current fling will stop, or null if none is running. For tests. */
+    internal val flingTargetY: Int? get() = if (scroller.isFinished) null else scroller.finalY
 
     private fun fling() {
         val vt = velocity ?: return
