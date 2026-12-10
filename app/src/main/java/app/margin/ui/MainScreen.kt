@@ -38,6 +38,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material.icons.filled.EditLocationAlt
+import androidx.compose.material.icons.filled.Start
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -160,7 +167,29 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
             },
             bottomBar = {
                 Column(Modifier.navigationBarsPadding().imePadding()) {
-                    if (active) PlayerBar(ra, status, onStop = { ra.stop() })
+                    if (active) PlayerBar(
+                        ra, status,
+                        onStop = { ra.stop() },
+                        onPlayFromCursor = if (note == null) null else ({
+                            val ed = editorView
+                            val n = note
+                            if (ed != null && n != null) {
+                                following = true
+                                if (readingThis) ra.playFromSource(ed.selectionStart)
+                                else ra.start(n.rel, n.title, ed.bufferText(), ed.selectionStart)
+                            }
+                        }),
+                        onCursorToPlayhead = if (!readingThis) null else ({
+                            val ed = editorView
+                            val h = ra.highlight.value
+                            if (ed != null && h != null && h.key == note?.rel) {
+                                val at = (h.word?.first ?: h.sentence.first).coerceIn(0, ed.length())
+                                ed.setSelection(at)
+                                following = true
+                                ed.keepInView(at)
+                            }
+                        }),
+                    )
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("$words words", style = MaterialTheme.typography.labelMedium)
@@ -199,15 +228,10 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
                             note?.let { ra.onSourceEdit(it.rel, start, removed, inserted) }
                         }
                         ed.onUserScroll = { if (readingThis) following = false }
+                        // Taps only edit. Playback position is moved with the player bar buttons.
                         ed.onTapOffset = { offset ->
-                            when {
-                                // While reading this note, a tap jumps playback to the tapped sentence.
-                                readingThis -> { following = true; ra.jumpToSource(offset); true }
-                                else -> {
-                                    val target = MarkdownStyle.wikilinkAt(ed.bufferText(), offset)
-                                    if (target != null) { vm.openLink(target); true } else false
-                                }
-                            }
+                            val target = MarkdownStyle.wikilinkAt(ed.bufferText(), offset)
+                            if (target != null) { vm.openLink(target); true } else false
                         }
                     },
                 )
@@ -261,7 +285,13 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun PlayerBar(ra: ReadAloud, status: ReadAloud.Status, onStop: () -> Unit) {
+private fun PlayerBar(
+    ra: ReadAloud,
+    status: ReadAloud.Status,
+    onStop: () -> Unit,
+    onPlayFromCursor: (() -> Unit)?,
+    onCursorToPlayhead: (() -> Unit)?,
+) {
     val settings = MarginApp.instance.settings
     val rate by settings.ttsRate.collectAsState()
     var speedMenu by remember { mutableStateOf(false) }
@@ -288,9 +318,31 @@ private fun PlayerBar(ra: ReadAloud, status: ReadAloud.Status, onStop: () -> Uni
                 }
             }
             Spacer(Modifier.weight(1f))
+            Hint("Play from cursor") {
+                IconButton(onClick = { onPlayFromCursor?.invoke() }, enabled = onPlayFromCursor != null) {
+                    Icon(Icons.Filled.Start, "Play from cursor")
+                }
+            }
+            Hint("Move cursor to playhead") {
+                IconButton(onClick = { onCursorToPlayhead?.invoke() }, enabled = onCursorToPlayhead != null) {
+                    Icon(Icons.Filled.EditLocationAlt, "Move cursor to playhead")
+                }
+            }
             IconButton(onClick = onStop) { Icon(Icons.Filled.Close, "Stop reading") }
         }
     }
+}
+
+/** Long-press label for an icon button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Hint(label: String, content: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+        content = content,
+    )
 }
 
 @Composable

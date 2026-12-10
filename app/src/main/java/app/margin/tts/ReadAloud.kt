@@ -150,6 +150,9 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
     /** Jump to the sentence containing [source] in the note being read. */
     fun jumpToSource(source: Int) { if (items.isNotEmpty()) jumpToIndex(indexForSource(source)) }
 
+    /** Jump to the sentence holding [source] and play from there, even if paused. */
+    fun playFromSource(source: Int) { if (items.isNotEmpty()) jumpToIndex(indexForSource(source), play = true) }
+
     /** Speech rate, voice or engine changed: drop audio not yet heard and render again. */
     fun onVoiceSettingsChanged() {
         engineSig = null
@@ -208,9 +211,9 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
         items.forEach { it.inPlayer = false }
     }
 
-    private fun jumpToIndex(i: Int) {
+    private fun jumpToIndex(i: Int, play: Boolean = false) {
         if (items.isEmpty()) return
-        val keepPlaying = _status.value == Status.PLAYING || _status.value == Status.PREPARING
+        val keepPlaying = play || _status.value == Status.PLAYING || _status.value == Status.PREPARING
         resetPlayer()
         cur = i.coerceIn(0, items.lastIndex)
         wantPlaying = keepPlaying

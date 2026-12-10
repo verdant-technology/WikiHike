@@ -46,3 +46,7 @@ Settled choices not fixed by `SPEC.md`, newest last. Each says what and why.
 ## Word timing drift
 
 - **Estimated timing stays simple** (user decision). No silence-snapping or audio alignment. Drift within a sentence is accepted; it resets at each sentence boundary.
+
+## Playback position is moved with buttons, not taps (user decision)
+
+Tapping text while reading used to jump playback to the tapped sentence. That fought with editing, so taps now only place the cursor (and open wikilinks). The player bar has two buttons instead: **Play from cursor** jumps playback to the cursor's sentence and plays, and **Move cursor to playhead** puts the cursor on the word being read. The **Follow** chip still scrolls the view back to the playhead without moving the cursor.
