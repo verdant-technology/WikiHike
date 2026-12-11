@@ -80,6 +80,10 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
 
     private var engine: TtsEngine? = null
     private var engineSig: String? = null
+    /** Cache identity: engine, the voice the engine actually reports, and rate. With
+     *  "Engine default" the engine's own app decides the voice (ElevenReader does), so the
+     *  setting alone would serve audio in a voice the user has since changed. */
+    private var cacheSig: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     val player: ExoPlayer by lazy {
@@ -104,6 +108,10 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
     /** Start reading [text] (the live editor buffer) from the sentence containing [fromSource]. */
     fun start(key: String, title: String, text: String, fromSource: Int) {
         resetPlayer()
+        // Rebind on every start: the voice may have changed inside the engine's own app.
+        engine?.shutdown()
+        engine = null
+        engineSig = null
         this.title = title
         _key.value = key
         items = buildItems(text)
@@ -259,13 +267,15 @@ class ReadAloud(private val context: Context, private val settings: Settings) {
         }
         engine!!.setVoice(settings.ttsVoice.value)
         engine!!.setRate(settings.ttsRate.value)
+        val actual = engine!!.currentVoice()?.name ?: settings.ttsVoice.value
+        cacheSig = "${settings.ttsEngine.value}|$actual|${settings.ttsRate.value}"
         engineSig = sig
         return engine
     }
 
     private suspend fun render(item: Item): Rendered? {
         val eng = ensureEngine() ?: return null
-        val key = sha1("${engineSig}|${item.pauseMs}|${item.text}")
+        val key = sha1("${cacheSig}|${item.pauseMs}|${item.text}")
         renderCache[key]?.let { if (it.file.exists()) return it }
         val out = File(cacheDir, "$key.wav")
         val tmp = File(cacheDir, "$key.tmp.wav")

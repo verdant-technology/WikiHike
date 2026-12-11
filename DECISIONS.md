@@ -58,3 +58,7 @@ Material's swipe-to-open listens across the whole screen, so vertical scrolls th
 ## Editor fling
 
 TextView scrolls on drag but has no momentum. MarginEditText tracks finger velocity and flings with a Scroller that TextView's own computeScroll drives. A gesture counts as a scroll by finger travel past touch slop, not by whether the text moved. A touch during a fling only stops it.
+
+## Render cache follows the engine's actual voice
+
+Some engines pick their voice in their own app. ElevenReader reports exactly one voice to Android, the one selected inside ElevenReader. With "Engine default" Margin's setting never changes, so the cache was keyed by a voice the engine may no longer use. Margin now rebinds the engine at every play start and keys cached audio by the voice the engine reports.
